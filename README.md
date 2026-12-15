@@ -1,87 +1,91 @@
-# ⚔️ Aventure Cosmetics - La Bible de l'Infrastructure
+# ⚔️ Aventure Cosmetics - The Infrastructure Bible
 
-Ce document explique le fonctionnement complet du système de cosmétiques synchronisés entre le site web et le serveur Minecraft.
+This document explains the complete workings of the cosmetics system synchronized between the website and the Minecraft server.
 
-## 🏗️ 1. L'Architecture (Qui fait quoi ?)
+## 🏗️ 1. The Architecture (Who Does What?)
 
-Le système repose sur 5 piliers qui communiquent en temps réel :
+The system relies on 5 pillars communicating in real time:
 
-1. **Frontend (React)** : Le site web (https://minecraft.timote.ovh). Affiche la boutique et l'inventaire. Ne parle qu'au Backend Node.js.
-2. **Backend (Node.js - Docker)** : L'API sur le port `5000`. C'est le cerveau. Il valide les tokens JWT, gère l'argent, écrit dans MySQL et envoie des ordres à Crafty.
-3. **Base de Données (MySQL - Docker)** : La mémoire sur le port `3306`. Base : `minecraft_db`. Utilisateur : `timote`.
-4. **Contrôleur (Crafty)** : L'interface d'administration sur le port `8443`. Reçoit des requêtes HTTP du Backend pour exécuter des commandes Minecraft dans la console en direct.
-5. **Serveur Minecraft (Fabric 1.20+)** : Le jeu. Fait tourner le mod `AventureCosmetics`. Il écoute Crafty et lit MySQL pour afficher les illusions (Packet Spoofing).
-
----
-
-## 🔄 2. Le Chemin d'une Action : Exemple "Équiper une Épée"
-
-Si j'oublie comment la magie opère, voici le trajet exact d'un clic :
-
-1. **Le Joueur clique** sur "Équiper" sur le site web.
-2. **Node.js reçoit la requête** sur `/api/inventory/equip`.
-3. **Node.js modifie MySQL** : il passe `is_equipped = TRUE` pour cet objet.
-4. **Node.js contacte Crafty** via l'API (avec le token HTTPS). Il envoie du texte brut : `skin-update TimTeam minecraft:wooden_sword 1`.
-5. **Crafty tape la commande** dans la console Minecraft.
-6. **Le Mod Java intercepte la commande** : 
-   - Il met à jour la base MySQL côté jeu (`aventure_cosmetics`).
-   - Il met à jour la mémoire vive du serveur (RAM).
-   - Il force le renvoi de l'inventaire au joueur via réseau.
-7. **Le Mixin Java (EquipmentSpoofMixin)** : Juste avant que l'inventaire n'atteigne le client, il intercepte le paquet, voit une épée en bois, et lui colle l'étiquette `CustomModelData: 1`.
-8. **Le Joueur voit l'épée s'enflammer** instantanément en jeu.
+1. **Frontend (React)**: The website ([https://minecraft.timote.ovh](https://minecraft.timote.ovh)). Displays the shop and inventory. Communicates only with the Node.js Backend.
+2. **Backend (Node.js - Docker)**: The API on port `5000`. It is the brain. It validates JWT tokens, manages currency, writes to MySQL, and sends commands to Crafty.
+3. **Database (MySQL - Docker)**: The memory on port `3306`. Database: `minecraft_db`. User: `timote`.
+4. **Controller (Crafty)**: The administration interface on port `8443`. Receives HTTP requests from the Backend to execute Minecraft commands in the live console.
+5. **Minecraft Server (Fabric 1.20+)**: The game. Runs the `AventureCosmetics` mod. It listens to Crafty and reads MySQL to display illusions (Packet Spoofing).
 
 ---
 
-## 🔑 3. Adresses, Ports et Identifiants
+## 🔄 2. The Path of an Action: "Equip a Sword" Example
 
-* **MySQL** : `iplocalduserveur` (depuis Java). Port `3306`.
-* **API Node.js** : `http://localhost:5000`
-* **API Crafty** : `https://iplocalduserveur:8443/api/v2/servers/<UUID_DU_SERVEUR>/stdin`
-* **Utilisateur MySQL du Mod** : `timote` (Accès restreint à `minecraft_db.*`)
+In case I forget how the magic happens, here is the exact journey of a click:
 
-*(Note: Les mots de passe exacts sont stockés localement dans le fichier `.env`).*
+1. **The Player clicks** "Equip" on the website.
+2. **Node.js receives the request** on `/api/inventory/equip`.
+3. **Node.js updates MySQL**: it sets `is_equipped = TRUE` for that item.
+4. **Node.js contacts Crafty** via the API (using the HTTPS token). It sends plain text: `skin-update TimTeam minecraft:wooden_sword 1`.
+5. **Crafty types the command** into the Minecraft console.
+6. **The Java Mod intercepts the command**:
+* It updates the game-side MySQL database (`aventure_cosmetics`).
+* It updates the server's active memory (RAM).
+* It forces a network resend of the inventory to the player.
+
+
+7. **The Java Mixin (EquipmentSpoofMixin)**: Right before the inventory reaches the client, it intercepts the packet, sees a wooden sword, and attaches the `CustomModelData: 1` tag to it.
+8. **The Player sees the sword catch fire** instantaneously in-game.
 
 ---
 
-## 💻 4. Commandes de Secours (Cheat Sheet)
+## 🔑 3. Addresses, Ports, and Credentials
 
-### Relancer le Backend (Node.js) après une modif du .env :
+* **MySQL**: `serverlocalip` (from Java). Port `3306`.
+* **Node.js API**: `http://localhost:5000`
+* **Crafty API**: `https://serverlocalip:8443/api/v2/servers/<SERVER_UUID>/stdin`
+* **Mod MySQL User**: `timote` (Restricted access to `minecraft_db.*`)
+
+*(Note: The exact passwords are stored locally in the `.env` file.)*
+
+---
+
+## 💻 4. Emergency Commands (Cheat Sheet)
+
+### Restart the Backend (Node.js) after editing the .env:
+
 ```bash
 docker compose up -d --force-recreate minecraft-aventure-backend
-# ou (selon la config)
+# or (depending on config)
 docker restart minecraft-aventure-backend-1
 
+```
 
-Voir si le Backend Node.js plante (Logs) :
-Bash
+### Check if the Node.js Backend is crashing (Logs):
 
+```bash
 docker logs minecraft-aventure-backend-1
 
-Se connecter manuellement à MySQL :
-Bash
+```
 
+### Manually connect to MySQL:
+
+```bash
 docker exec -it mc-mysql mysql -u root -p
-# Pour tester les droits de l'utilisateur du mod :
+# To test the mod user's permissions:
 docker exec -it mc-mysql mysql -u timote -p minecraft_db
 
-Relancer le Runner GitHub (s'il plante au redémarrage) :
-Bash
+```
 
+### Restart the GitHub Runner (if it crashes on reboot):
+
+```bash
 cd ~/actions-runner
 sudo ./svc.sh start
-# Pour vérifier son statut :
+# To check its status:
 sudo ./svc.sh status
 
-🚨 5. Que faire si ça casse ? (Troubleshooting)
+```
 
-    "L'épée ne s'équipe pas mais l'argent est débité" : Crafty ne reçoit pas la commande. Vérifier l'IP CRAFTY_API_URL dans le .env et relancer Docker.
+## 🚨 5. What to Do If It Breaks? (Troubleshooting)
 
-    "Access denied for user 'timote'@'172.17.0.1'" : Le backend Node.js utilise un ancien mot de passe en cache. Forcer la recréation du conteneur ou vérifier le .env.
+* **"The sword doesn't equip, but the money is deducted"**: Crafty is not receiving the command. Check the `CRAFTY_API_URL` IP in the `.env` file and restart Docker.
+* **"Access denied for user 'timote'@'172.17.0.1'"**: The Node.js backend is using an old cached password. Force-recreate the container or check the `.env` file.
+* **"The sword stays on fire when I drop it"**: Normal if you are in Creative mode! In Creative, the client dictates reality to the server. Always test in Survival mode.
 
-    "L'épée reste en feu quand je la jette" : Normal si on est en mode Créatif ! En Créatif, le client impose la réalité au serveur. Toujours tester en mode Survie.
-
-***
-
-Avec ce fichier, peu importe qui reprend le projet, il comprendra tout en moins de 3 minutes. 
-
-Que dirais-tu de créer ton schéma sur Excalidraw, de le sauvegarder en image (`architecture.png`), et
+---
